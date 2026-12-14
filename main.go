@@ -111,6 +111,11 @@ func redirect(w http.ResponseWriter, key string, item *item) {
 	w.WriteHeader(status)
 }
 
+// isSchemeRelative reports whether browsers resolve path as a link to another host. They treat a backslash like a slash.
+func isSchemeRelative(path string) bool {
+	return len(path) >= 2 && (path[1] == '/' || path[1] == '\\')
+}
+
 func returnIndexError(w http.ResponseWriter, err error, key string) {
 	log.Printf("get %q: %v", key, err)
 	w.Header().Add("Content-Type", "text/html; charset=utf-8")
@@ -121,7 +126,7 @@ func returnIndexError(w http.ResponseWriter, err error, key string) {
 		w.WriteHeader(http.StatusInternalServerError)
 		w.Write([]byte("<!doctype html><title>something went wrong</title>\n"))
 	}
-	if i := strings.LastIndex(key, "/"); i > 0 { // keyはURIのpathなので、必ず/から始まるが、それを除いて/を含んでいるもの。
+	if i := strings.LastIndex(key, "/"); i > 0 && !isSchemeRelative(key[:i]) { // keyはURIのpathなので、必ず/から始まるが、それを除いて/を含んでいるもの。
 		prefixKey := html.EscapeString(key[:i])
 		w.Write([]byte(fmt.Sprintf("maybe here?: <a href='%s'>%s</a>", prefixKey, prefixKey))) // そこへのリンクを出しておく。
 	}
