@@ -27,6 +27,9 @@ var TableName = os.Getenv("DYNAMODB_TABLE_NAME")
 // getTimeout stays well under the 30s Lambda timeout so a slow read still gets an error page.
 const getTimeout = 5 * time.Second
 
+// maxKeyLen is the DynamoDB partition key size limit.
+const maxKeyLen = 2048
+
 // getItem is replaced in tests.
 var getItem = get
 
@@ -108,6 +111,10 @@ func indexHandler(w http.ResponseWriter, r *http.Request) {
 	if strings.HasSuffix(key, "+") {
 		expand = true
 		key = key[:len(key)-1]
+	}
+	if len(key) > maxKeyLen {
+		http.Error(w, http.StatusText(http.StatusRequestURITooLong), http.StatusRequestURITooLong)
+		return
 	}
 	item, err := getItem(r.Context(), key)
 	if err != nil {

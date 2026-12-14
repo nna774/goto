@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/guregu/dynamo"
@@ -69,5 +70,28 @@ func TestGetItemReceivesRequestContext(t *testing.T) {
 	newHandler().ServeHTTP(httptest.NewRecorder(), req)
 	if got != "marker" {
 		t.Errorf("context value = %v, want %q", got, "marker")
+	}
+}
+
+func TestTooLongKey(t *testing.T) {
+	stubGetItem(t, func(ctx context.Context, key string) (*item, error) {
+		t.Errorf("getItem called with a key of %d bytes", len(key))
+		return nil, dynamo.ErrNotFound
+	})
+	w := serve(http.MethodGet, "/"+strings.Repeat("a", maxKeyLen))
+	if w.Code != http.StatusRequestURITooLong {
+		t.Errorf("status = %d, want %d", w.Code, http.StatusRequestURITooLong)
+	}
+}
+
+func TestLongestKeyIsLookedUp(t *testing.T) {
+	called := false
+	stubGetItem(t, func(ctx context.Context, key string) (*item, error) {
+		called = true
+		return nil, dynamo.ErrNotFound
+	})
+	serve(http.MethodGet, "/"+strings.Repeat("a", maxKeyLen-1)+"+")
+	if !called {
+		t.Error("getItem was not called")
 	}
 }
