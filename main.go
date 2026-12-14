@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"html"
@@ -9,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/akrylysov/algnhsa"
 	"github.com/aws/aws-sdk-go/aws"
@@ -21,6 +23,12 @@ const HSTSMaxAge = 6 * 30 * 24 * 3600
 
 var Endpoint = os.Getenv("DYNAMODB_ENDPOINT")
 var TableName = os.Getenv("DYNAMODB_TABLE_NAME")
+
+// getTimeout stays well under the 30s Lambda timeout so a slow read still gets an error page.
+const getTimeout = 5 * time.Second
+
+// getItem is replaced in tests.
+var getItem = get
 
 type item struct {
 	ID     string `json:"id" dynamo:"id"`
@@ -47,13 +55,15 @@ func table() (*dynamo.Table, error) {
 	return &t, nil
 }
 
-func get(key string) (*item, error) {
+func get(ctx context.Context, key string) (*item, error) {
 	t, err := table()
 	if err != nil {
 		return nil, err
 	}
+	ctx, cancel := context.WithTimeout(ctx, getTimeout)
+	defer cancel()
 	var item item
-	err = t.Get("id", key).One(&item)
+	err = t.Get("id", key).OneWithContext(ctx, &item)
 	return &item, err
 }
 
@@ -99,7 +109,7 @@ func indexHandler(w http.ResponseWriter, r *http.Request) {
 		expand = true
 		key = key[:len(key)-1]
 	}
-	item, err := get(key)
+	item, err := getItem(r.Context(), key)
 	if err != nil {
 		returnIndexError(w, err, key)
 		return

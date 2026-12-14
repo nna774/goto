@@ -1,9 +1,12 @@
 package main
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"testing"
+
+	"github.com/guregu/dynamo"
 )
 
 func serve(method, target string) *httptest.ResponseRecorder {
@@ -44,5 +47,27 @@ func TestRejectsUnsafeMethods(t *testing.T) {
 func TestAllowsHead(t *testing.T) {
 	if w := serve(http.MethodHead, "/"); w.Code != http.StatusOK {
 		t.Errorf("status = %d, want %d", w.Code, http.StatusOK)
+	}
+}
+
+func stubGetItem(t *testing.T, f func(ctx context.Context, key string) (*item, error)) {
+	t.Helper()
+	orig := getItem
+	getItem = f
+	t.Cleanup(func() { getItem = orig })
+}
+
+func TestGetItemReceivesRequestContext(t *testing.T) {
+	type ctxKey struct{}
+	var got any
+	stubGetItem(t, func(ctx context.Context, key string) (*item, error) {
+		got = ctx.Value(ctxKey{})
+		return nil, dynamo.ErrNotFound
+	})
+	req := httptest.NewRequest(http.MethodGet, "/foo", nil)
+	req = req.WithContext(context.WithValue(req.Context(), ctxKey{}, "marker"))
+	newHandler().ServeHTTP(httptest.NewRecorder(), req)
+	if got != "marker" {
+		t.Errorf("context value = %v, want %q", got, "marker")
 	}
 }
