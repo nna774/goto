@@ -36,6 +36,8 @@ Resources:
             Method: any
   GotoTable:
     Type: AWS::Serverless::SimpleTable
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       TableName: goto
       PrimaryKey:
