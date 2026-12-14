@@ -78,11 +78,37 @@ func withHSTS(h http.Handler) http.Handler {
 	})
 }
 
-func redirect(w http.ResponseWriter, location string, status int) {
-	if !(300 <= status && status < 400) {
+func validRedirectStatus(status int) bool {
+	switch status {
+	case http.StatusMovedPermanently, http.StatusFound, http.StatusSeeOther, http.StatusTemporaryRedirect, http.StatusPermanentRedirect:
+		return true
+	}
+	return false
+}
+
+func validLocation(location string) bool {
+	if strings.IndexFunc(location, func(r rune) bool { return r < 0x20 || r == 0x7f }) >= 0 {
+		return false
+	}
+	u, err := url.Parse(location)
+	if err != nil {
+		return false
+	}
+	return (u.Scheme == "http" || u.Scheme == "https") && u.Host != ""
+}
+
+func redirect(w http.ResponseWriter, key string, item *item) {
+	if !validLocation(item.To) {
+		log.Printf("invalid destination for %q: %q", key, item.To)
+		http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
+		return
+	}
+	status := item.Status
+	if !validRedirectStatus(status) {
 		status = http.StatusTemporaryRedirect
 	}
-	http.Redirect(w, &http.Request{Method: http.MethodGet, URL: &url.URL{Path: "/"}}, location, status)
+	w.Header().Set("Location", item.To)
+	w.WriteHeader(status)
 }
 
 func returnIndexError(w http.ResponseWriter, err error, key string) {
@@ -126,7 +152,7 @@ func indexHandler(w http.ResponseWriter, r *http.Request) {
 		w.Write(item.toJSON())
 		return
 	}
-	redirect(w, item.To, item.Status)
+	redirect(w, key, item)
 }
 
 // The default 307 makes clients resend a POST body to the destination, so only safe methods are served.

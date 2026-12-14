@@ -95,3 +95,41 @@ func TestLongestKeyIsLookedUp(t *testing.T) {
 		t.Error("getItem was not called")
 	}
 }
+
+func TestRedirect(t *testing.T) {
+	tests := []struct {
+		name         string
+		item         item
+		wantStatus   int
+		wantLocation string
+	}{
+		{"default status", item{To: "https://example.com/x?y=1"}, http.StatusTemporaryRedirect, "https://example.com/x?y=1"},
+		{"permanent", item{To: "http://example.com/", Status: http.StatusMovedPermanently}, http.StatusMovedPermanently, "http://example.com/"},
+		{"308", item{To: "https://example.com/", Status: http.StatusPermanentRedirect}, http.StatusPermanentRedirect, "https://example.com/"},
+		{"non-redirect status", item{To: "https://example.com/", Status: http.StatusOK}, http.StatusTemporaryRedirect, "https://example.com/"},
+		{"300 is not a redirect", item{To: "https://example.com/", Status: http.StatusMultipleChoices}, http.StatusTemporaryRedirect, "https://example.com/"},
+		{"304 is not a redirect", item{To: "https://example.com/", Status: http.StatusNotModified}, http.StatusTemporaryRedirect, "https://example.com/"},
+		{"javascript scheme", item{To: "javascript:alert(1)"}, http.StatusInternalServerError, ""},
+		{"relative", item{To: "/foo"}, http.StatusInternalServerError, ""},
+		{"scheme-relative", item{To: "//example.com/"}, http.StatusInternalServerError, ""},
+		{"no host", item{To: "https:///foo"}, http.StatusInternalServerError, ""},
+		{"CRLF", item{To: "https://example.com/\r\nSet-Cookie: a=b"}, http.StatusInternalServerError, ""},
+		{"tab", item{To: "https://example.com/\tx"}, http.StatusInternalServerError, ""},
+		{"empty", item{}, http.StatusInternalServerError, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			stubGetItem(t, func(ctx context.Context, key string) (*item, error) {
+				i := tt.item
+				return &i, nil
+			})
+			w := serve(http.MethodGet, "/foo")
+			if w.Code != tt.wantStatus {
+				t.Errorf("status = %d, want %d", w.Code, tt.wantStatus)
+			}
+			if got := w.Header().Get("Location"); got != tt.wantLocation {
+				t.Errorf("Location = %q, want %q", got, tt.wantLocation)
+			}
+		})
+	}
+}
