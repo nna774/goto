@@ -8,6 +8,11 @@ Resources:
       StageName: Prod
       OpenApiVersion: 3.0.1
       DisableExecuteApiEndpoint: true
+      MethodSettings:
+        - ResourcePath: "/*"
+          HttpMethod: "*"
+          ThrottlingRateLimit: 20
+          ThrottlingBurstLimit: 40
       Domain:
         CertificateArn: arn:aws:acm:ap-northeast-1:486414336274:certificate/5b205c4d-aec3-4ee1-b5e5-3b338026dcf4
         DomainName: go.dark-kuins.net
@@ -19,6 +24,7 @@ Resources:
       FunctionName: goto
       Timeout: 30
       Role: arn:aws:iam::486414336274:role/goto # ここまできてだけど、CAPABILITY_IAM手元のマシンにつけたくないなと手で作った。
+      ReservedConcurrentExecutions: 5
       Environment:
         Variables:
           DYNAMODB_ENDPOINT: ""
