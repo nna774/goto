@@ -28,3 +28,21 @@ func TestHSTSIsSetOnServeMuxRedirect(t *testing.T) {
 		t.Error("Strict-Transport-Security is missing")
 	}
 }
+
+func TestRejectsUnsafeMethods(t *testing.T) {
+	for _, m := range []string{http.MethodPost, http.MethodPut, http.MethodDelete, http.MethodPatch, http.MethodOptions} {
+		w := serve(m, "/foo")
+		if w.Code != http.StatusMethodNotAllowed {
+			t.Errorf("%s: status = %d, want %d", m, w.Code, http.StatusMethodNotAllowed)
+		}
+		if got := w.Header().Get("Allow"); got != "GET, HEAD" {
+			t.Errorf("%s: Allow = %q, want %q", m, got, "GET, HEAD")
+		}
+	}
+}
+
+func TestAllowsHead(t *testing.T) {
+	if w := serve(http.MethodHead, "/"); w.Code != http.StatusOK {
+		t.Errorf("status = %d, want %d", w.Code, http.StatusOK)
+	}
+}

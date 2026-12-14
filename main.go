@@ -112,10 +112,22 @@ func indexHandler(w http.ResponseWriter, r *http.Request) {
 	redirect(w, item.To, item.Status)
 }
 
+// The default 307 makes clients resend a POST body to the destination, so only safe methods are served.
+func allowGetHead(h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			w.Header().Set("Allow", "GET, HEAD")
+			http.Error(w, http.StatusText(http.StatusMethodNotAllowed), http.StatusMethodNotAllowed)
+			return
+		}
+		h.ServeHTTP(w, r)
+	})
+}
+
 func newHandler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", indexHandler)
-	return withHSTS(mux)
+	return withHSTS(allowGetHead(mux))
 }
 
 func main() {
