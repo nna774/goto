@@ -57,15 +57,18 @@ func get(key string) (*item, error) {
 	return &item, err
 }
 
-func addHSTS(w http.ResponseWriter) {
-	w.Header().Add("Strict-Transport-Security", fmt.Sprintf("max-age=%d", HSTSMaxAge))
+func withHSTS(h http.Handler) http.Handler {
+	v := fmt.Sprintf("max-age=%d", HSTSMaxAge)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Strict-Transport-Security", v)
+		h.ServeHTTP(w, r)
+	})
 }
 
 func redirect(w http.ResponseWriter, location string, status int) {
 	if !(300 <= status && status < 400) {
 		status = http.StatusTemporaryRedirect
 	}
-	addHSTS(w)
 	http.Redirect(w, &http.Request{Method: http.MethodGet, URL: &url.URL{Path: "/"}}, location, status)
 }
 
@@ -86,7 +89,6 @@ func returnIndexError(w http.ResponseWriter, err error, key string) {
 }
 
 func indexHandler(w http.ResponseWriter, r *http.Request) {
-	addHSTS(w)
 	if r.URL.Path == "/" {
 		w.Write([]byte("helo"))
 		return
@@ -110,7 +112,12 @@ func indexHandler(w http.ResponseWriter, r *http.Request) {
 	redirect(w, item.To, item.Status)
 }
 
+func newHandler() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/", indexHandler)
+	return withHSTS(mux)
+}
+
 func main() {
-	http.HandleFunc("/", indexHandler)
-	algnhsa.ListenAndServe(nil, &algnhsa.Options{RequestType: algnhsa.RequestTypeAPIGateway})
+	algnhsa.ListenAndServe(newHandler(), &algnhsa.Options{RequestType: algnhsa.RequestTypeAPIGateway})
 }
