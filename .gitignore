@@ -15,4 +15,5 @@
 # vendor/
 
 /goto
+/bootstrap
 /packaged-template.yml
