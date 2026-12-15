@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -56,5 +57,30 @@ func TestReturnIndexErrorTopLevelKeyHasNoLink(t *testing.T) {
 
 	if strings.Contains(w.Body.String(), "<a ") {
 		t.Errorf("body contains link for top-level key: %q", w.Body.String())
+	}
+}
+
+func TestReturnIndexErrorHasNoLinkToOtherHost(t *testing.T) {
+	for _, key := range []string{"//evil.example/x", "/\\evil.example/x"} {
+		w := httptest.NewRecorder()
+		returnIndexError(w, dynamo.ErrNotFound, key)
+		if strings.Contains(w.Body.String(), "<a ") {
+			t.Errorf("%q: body contains link: %q", key, w.Body.String())
+		}
+	}
+}
+
+func TestEncodedSlashKeyHasNoLinkToOtherHost(t *testing.T) {
+	stubGetItem(t, func(ctx context.Context, key string) (*item, error) {
+		return nil, dynamo.ErrNotFound
+	})
+	for _, target := range []string{"/%2Fevil.example/x", "/%5Cevil.example/x"} {
+		w := serve(http.MethodGet, target)
+		if w.Code != http.StatusNotFound {
+			t.Errorf("%s: status = %d, want %d", target, w.Code, http.StatusNotFound)
+		}
+		if strings.Contains(w.Body.String(), "<a ") {
+			t.Errorf("%s: body contains link: %q", target, w.Body.String())
+		}
 	}
 }
