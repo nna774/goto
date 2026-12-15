@@ -3,6 +3,8 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"html"
+	"log"
 	"net/http"
 	"net/url"
 	"os"
@@ -68,7 +70,8 @@ func redirect(w http.ResponseWriter, location string, status int) {
 }
 
 func returnIndexError(w http.ResponseWriter, err error, key string) {
-	w.Header().Add("Content-Type", "text/html")
+	log.Printf("get %q: %v", key, err)
+	w.Header().Add("Content-Type", "text/html; charset=utf-8")
 	if err == dynamo.ErrNotFound {
 		w.WriteHeader(http.StatusNotFound)
 		w.Write([]byte("<!doctype html><title>no such key</title>\n"))
@@ -76,10 +79,9 @@ func returnIndexError(w http.ResponseWriter, err error, key string) {
 		w.WriteHeader(http.StatusInternalServerError)
 		w.Write([]byte("<!doctype html><title>something went wrong</title>\n"))
 	}
-	w.Write([]byte(fmt.Sprintf("err: %v<br />\n", err.Error())))
 	if i := strings.LastIndex(key, "/"); i > 0 { // keyはURIのpathなので、必ず/から始まるが、それを除いて/を含んでいるもの。
-		prefixKey := key[:i]
-		w.Write([]byte(fmt.Sprintf("maybe here?: <a href='%v'>%v</a>", prefixKey, prefixKey))) // そこへのリンクを出しておく。
+		prefixKey := html.EscapeString(key[:i])
+		w.Write([]byte(fmt.Sprintf("maybe here?: <a href='%s'>%s</a>", prefixKey, prefixKey))) // そこへのリンクを出しておく。
 	}
 }
 
